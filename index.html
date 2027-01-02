@@ -694,6 +694,44 @@ function characterText(v){
  return typeof v==='string'?Array.from(v.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200b\u202a-\u202e\u2066-\u2069]/g,'')).slice(0,20).join(''):''
 }
 function fresh(){return {version:1,playerName:'',bodyRules:2,scale:2,plans:[null,null],journal:[],life:1,age:14,seconds:0,run:0,coins:0,r:0,d:0,rank:0,high:0,roots:zeros(),art:0,credit:0,x:zeros(),best:zeros(),known:zeros(),stock:[G.HOMELESS],home:G.HOMELESS,on:[],auto:true,paused:false,seen:{},oldest:14,base:0,turns:0,burn:0,soul:0,help:[null,null,null,null],tend:true,path:'',both:false,tale:[[14,0,0]],since:zeros(),mem:null,clan:[],lands:0,fame:[],bolts:0,struck:0}}
+// Set this to the public data-website-id from Umami Cloud. Never use an API token.
+const pcWebsiteId='cc496262-a97c-42fc-9201-6145d357f2b0'
+const pcMetrics=(()=>{
+ const off={event(){},play(){},settings(){return ''},toggle(){}}
+ try{
+  if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(pcWebsiteId)||
+     location.origin!=='https://kibor-gif.github.io'||!location.pathname.startsWith('/progress-cultivator/')||
+     navigator.doNotTrack==='1'||navigator.globalPrivacyControl)return off
+  const pref='pc-no-analytics'
+  const controls={
+   settings:()=>'<details><summary>Privacy</summary><p>Umami measures visits, play time and milestones. Your name and save stay on your device.</p><button data-metrics>Turn analytics '+(localStorage.getItem(pref)?'on':'off')+' and reload</button></details>',
+   toggle(){if(localStorage.getItem(pref))localStorage.removeItem(pref);else localStorage.setItem(pref,'1');location.reload()}
+  }
+  if(localStorage.getItem(pref))return {...off,...controls}
+  const script=document.createElement('script')
+  script.src='https://cloud.umami.is/script.js'
+  script.async=true
+  Object.assign(script.dataset,{websiteId:pcWebsiteId,excludeSearch:'true',excludeHash:'true',doNotTrack:'true'})
+  let pending=[],blocked=false,seconds=0,started=false
+  function event(name,data){
+   if(blocked)return
+   if(pending){if(pending.length<40)pending.push([name,data]);return}
+   try{Promise.resolve(window.umami.track(name,data)).catch(()=>{})}catch{}
+  }
+  script.onload=()=>{const q=pending;pending=null;for(const args of q)event(...args)}
+  script.onerror=()=>{blocked=true;pending=null}
+  document.head.appendChild(script)
+  return {...controls,event,play(delta){
+   seconds+=delta
+   if(!started&&seconds>=10){
+    started=true
+    event('play-start',{save:g.seconds<15&&g.life===1?'new':'existing'})
+   }
+   if(seconds>=60){seconds-=60;event('play-minute')}
+  }}
+ }catch{return off}
+})()
+
 let g=fresh()
 // O(1) typed-array cache automatically kept in sync with g.stock and g.on.
 let _gearRef=null
@@ -1289,6 +1327,8 @@ function promote(step=''){
    if(g.rank>=R.GRANDMASTER&&!step){g.ready=true;break}
    g.high++;g.credit=0
    recordEvent(1,g.high)
+   if([R.BODY_FORGING,R.GRANDMASTER,R.QI_1,R.FOUNDATION_1,R.CORE_1,R.SOUL_1,R.FORM_1,R.VOID_1,R.BODY_1,R.MAHA_1,R.MAHA_PEAK].includes(g.high))
+    pcMetrics.event('reach-'+ranks[g.high].toLowerCase().replace(/ · early$/,'').replace(/ · /g,'-').replaceAll(' ','-'),{minutes:Math.floor(g.seconds/60),life:g.life})
   }
   g.rank++;step=''
   if(g.rank===25)g.turns=startingTurns()
@@ -1466,6 +1506,7 @@ function reset(side,mem=memories(side)[0]){
  next.seen.journal=g.seen.journal||0
  for(const k of onceSeen)if(g.seen[k])next.seen[k]=g.seen[k]
  g=next
+ if(g.life===2)pcMetrics.event('first-rebirth',{minutes:Math.floor(g.seconds/60)})
  g.tale=[]
  live(0)
  // The soul lets go of a task that sleeps now. From Soul Formation on, its other work goes on at the level it had.
@@ -3846,7 +3887,7 @@ function previousLife(){
 }
 function settings(){
  const prev=previousLife()
- return '<h3>Settings</h3><p>Saved in this browser.</p><button data-rename>Change name</button><button data-backup>Save &amp; load</button><button data-help>How to play</button><button data-tour>Replay tutorial</button><p>'+line('Time played',clock(g.seconds))+line('Lives',g.life)+((known(26)||g.high)?line('Highest rank',ranks[g.high]):'')+line('Oldest age',Math.floor(g.oldest))+line('Known jobs',jobIds.filter(known).length)+line('Known skills',ids.filter(i=>!isJob(i)&&known(i)).length)+'</p>'+trainingNote()+historyRows()+'<details class="history"><summary>What’s new</summary>'+changes.map(([v,list=[]])=>'<h3>'+v+'</h3>'+(list.length?'<ul>'+list.map(t=>'<li>'+t+'</li>').join('')+'</ul>':'')).join('')+'</details>'+(prev?'<button data-restore>Restore backup (Life '+prev.life+', Age '+Math.floor(prev.age)+')</button>':'')+(g.legacy?'<p>Converted from 0.8. Equivalent records are merged, old Soul points split evenly and the shop uses the new catalogue. Your earlier local save is untouched.</p>':'')+'<label class="line">Number format<select data-notation>'+Object.entries(notations).map(([k,v])=>'<option value="'+k+'" '+(k===notation?'selected':'')+'>'+v+' ('+big(45.6e12,k)+')</option>').join('')+'</select></label>'+['large','still','free','moving'].map((x,i)=>'<label class="line">'+['Larger text','Hide moving level bars','Scroll desktop sidebar','Animated story scenes'][i]+'<input data-pref="'+x+'" type="checkbox" '+(document.body.classList.contains(x)?'checked':'')+'></label>').join('')+(invalid?'':'<div class="restart"><button data-startover>Start over</button><small>A completely new game from age 14.</small></div>')
+ return '<h3>Settings</h3><p>Saved in this browser.</p>'+pcMetrics.settings()+'<button data-rename>Change name</button><button data-backup>Save &amp; load</button><button data-help>How to play</button><button data-tour>Replay tutorial</button><p>'+line('Time played',clock(g.seconds))+line('Lives',g.life)+((known(26)||g.high)?line('Highest rank',ranks[g.high]):'')+line('Oldest age',Math.floor(g.oldest))+line('Known jobs',jobIds.filter(known).length)+line('Known skills',ids.filter(i=>!isJob(i)&&known(i)).length)+'</p>'+trainingNote()+historyRows()+'<details class="history"><summary>What’s new</summary>'+changes.map(([v,list=[]])=>'<h3>'+v+'</h3>'+(list.length?'<ul>'+list.map(t=>'<li>'+t+'</li>').join('')+'</ul>':'')).join('')+'</details>'+(prev?'<button data-restore>Restore backup (Life '+prev.life+', Age '+Math.floor(prev.age)+')</button>':'')+(g.legacy?'<p>Converted from 0.8. Equivalent records are merged, old Soul points split evenly and the shop uses the new catalogue. Your earlier local save is untouched.</p>':'')+'<label class="line">Number format<select data-notation>'+Object.entries(notations).map(([k,v])=>'<option value="'+k+'" '+(k===notation?'selected':'')+'>'+v+' ('+big(45.6e12,k)+')</option>').join('')+'</select></label>'+['large','still','free','moving'].map((x,i)=>'<label class="line">'+['Larger text','Hide moving level bars','Scroll desktop sidebar','Animated story scenes'][i]+'<input data-pref="'+x+'" type="checkbox" '+(document.body.classList.contains(x)?'checked':'')+'></label>').join('')+(invalid?'':'<div class="restart"><button data-startover>Start over</button><small>A completely new game from age 14.</small></div>')
 }
 // The places of the Soul Twin: one for a job or a skill, from Nascent Soul · Middle on one for each, from Soul Formation · Late on a second one for skills, and from Body Integration · Late on a second one for jobs.
 function twinPlaces(){
@@ -4291,6 +4332,7 @@ function advance(){
  do{
   unspent=Math.max(0,unspent-duration)
   tick(duration)
+  if(!away&&!document.hidden)pcMetrics.play(duration)
  }while(unspent+1e-10>=duration&&!ended()&&performance.now()<until)
  showDate()
  return true
@@ -4426,6 +4468,7 @@ $('panel').onclick=e=>{
  if(d.reset&&canReset(d.reset))return farewell(d.reset)
  if(d.backup!=null)return $('backup').click()
  if(d.startover!=null)return startOver()
+ if(d.metrics!=null){persist();if(!unsaved&&!displaced&&!invalid)pcMetrics.toggle();return}
  if(d.rename!=null)return editName(false)
  if(d.tour!=null)return startTour(false)
  if(d.help!=null)return ask('Your first life','Jobs and skills train together. Tap a name to focus on one job and one skill independently. Follow the green requirements under each group. Save copper to unlock homes and items in the Shop. Dao Heart multiplies all XP. Training goes on behind story scenes and pauses behind any other dialog. '+(trainingTier().rate?'While you are away you train at '+trainingTier().rate*100+'% speed.':'While the tab is hidden or the game is closed, time stands still.'),()=>{},'Got it')
