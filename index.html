@@ -469,9 +469,15 @@ html:has(#tour[open]){overflow:hidden}
 .talk{margin:14px 0 18px}#panel .talk button{display:block;width:100%;margin:7px 0 0;text-align:left;white-space:normal}.talk p{margin:6px 0 0}
 #panel .deeds+.sensehint{margin:14px 0 0}
 .growing>small{display:block;color:#c3cece}.growing .line{margin-top:9px}.growing .track{margin:3px 0 0}.growing .track i{background:#8674c6}
+#characterName{color:#ffd58b;font-weight:650;overflow-wrap:anywhere;margin-bottom:4px}
+#nameEditor{margin:12px 0 16px}
+#nameInput{box-sizing:border-box;width:100%;background:#101b22;border:1px solid #799a9b;border-radius:4px;color:#fff;padding:11px 12px;font:inherit;font-size:16px}
+#nameInput:focus{outline:2px solid #81dacf;outline-offset:1px}
+#modal:has(#nameEditor:not([hidden])) .line{flex-wrap:wrap;gap:8px}
+#message{overflow-wrap:anywhere}
 </style>
 <main><header><h1><svg viewBox="0 0 48 48" shape-rendering="crispEdges" aria-hidden="true"><circle cx="25" cy="23" r="20" fill="#edbd75"/><path fill="#91543a" d="M6 22h6v-4h5v5h6v5h9v-6h5v-4h5v6h4v18H5Z"/><path fill="#191c20" d="M0 26h8v4h5v4h5v-6h-5v-2h4v-2h4v-3h-5v-2h4v-2h3v-4h2V8h2v5h2v4h3v2h4v2h-5v3h4v2h4v2h-5v6h5v-3h4v-3h5v20H0Z"/><path stroke="#ffda91" stroke-width="2" d="M24 23h4m-6 7h3m2 0h3"/></svg>Progress Cultivator</h1><small>v1.0.0</small></header>
-<div class="layout"><aside><section><h2 id="age"></h2><div id="span" class="dim"></div><div class="meter"><i id="years"></i></div><div id="time" class="dim"></div><button id="pause">Pause</button></section><section id="money"></section><section id="perks"></section></aside>
+<div class="layout"><aside><section><div id="characterName" dir="auto" hidden></div><h2 id="age"></h2><div id="span" class="dim"></div><div class="meter"><i id="years"></i></div><div id="time" class="dim"></div><button id="pause">Pause</button></section><section id="money"></section><section id="perks"></section></aside>
 <div style="min-width:0"><nav id="tabs"></nav>
 <div id="panel"></div><footer><span id="save"></span><button id="backup">Save &amp; load</button></footer></div></div></main>
 <div id="news" role="status" hidden></div>
@@ -481,7 +487,7 @@ html:has(#tour[open]){overflow:hidden}
 <div aria-live="polite" aria-atomic="true"><h2 id="tourTitle"></h2><p id="tourText"></p></div>
 <div class="actions"><button id="skipTour">Skip tour</button><button id="prevStep">Back</button><button id="forward" autofocus>Next</button></div>
 </section></dialog>
-<dialog id="modal"><div id="scene"></div><h3 id="title"></h3><p id="message"></p><div class="line"><button id="cancel" hidden>Cancel</button><button id="close">Cancel</button><button class="primary" id="ok">Continue</button></div></dialog>
+<dialog id="modal"><div id="scene"></div><h3 id="title"></h3><p id="message"></p><div id="nameEditor" hidden><input id="nameInput" dir="auto" aria-label="Character name" autocomplete="off" spellcheck="false" placeholder="Enter your name…" enterkeyhint="done"></div><div class="line"><button id="cancel" hidden>Cancel</button><button id="close">Cancel</button><button class="primary" id="ok">Continue</button></div></dialog>
 <input type="file" id="file" hidden accept=".json">
 <script>
 'use strict'
@@ -684,7 +690,10 @@ function decodeGearSet(v,allowLegacyMask=true){
  }
  return null
 }
-function fresh(){return {version:1,bodyRules:2,scale:2,plans:[null,null],journal:[],life:1,age:14,seconds:0,run:0,coins:0,r:0,d:0,rank:0,high:0,roots:zeros(),art:0,credit:0,x:zeros(),best:zeros(),known:zeros(),stock:[G.HOMELESS],home:G.HOMELESS,on:[],auto:true,paused:false,seen:{},oldest:14,base:0,turns:0,burn:0,soul:0,help:[null,null,null,null],tend:true,path:'',both:false,tale:[[14,0,0]],since:zeros(),mem:null,clan:[],lands:0,fame:[],bolts:0,struck:0}}
+function characterText(v){
+ return typeof v==='string'?Array.from(v.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200b\u202a-\u202e\u2066-\u2069]/g,'')).slice(0,20).join(''):''
+}
+function fresh(){return {version:1,playerName:'',bodyRules:2,scale:2,plans:[null,null],journal:[],life:1,age:14,seconds:0,run:0,coins:0,r:0,d:0,rank:0,high:0,roots:zeros(),art:0,credit:0,x:zeros(),best:zeros(),known:zeros(),stock:[G.HOMELESS],home:G.HOMELESS,on:[],auto:true,paused:false,seen:{},oldest:14,base:0,turns:0,burn:0,soul:0,help:[null,null,null,null],tend:true,path:'',both:false,tale:[[14,0,0]],since:zeros(),mem:null,clan:[],lands:0,fame:[],bolts:0,struck:0}}
 let g=fresh()
 // O(1) typed-array cache automatically kept in sync with g.stock and g.on.
 let _gearRef=null
@@ -1444,6 +1453,7 @@ function reset(side,mem=memories(side)[0]){
  next.seen.sight=reach()
  next.roots=ids.map(i=>g.roots[i]+lv(i))
  next.life=g.life+1
+ next.playerName=g.playerName
  next.mem=mem||null
  if(normal)next.best=ids.map(i=>Math.max(lv(i),g.best[i]))
  else{
@@ -1492,6 +1502,7 @@ function restoreJournal(b,entries){
 }
 function decode(raw){
  const a=JSON.parse(raw),b=fresh()
+ b.playerName=characterText(a?.playerName).trim()
  const num=(v,max=1e40)=>Number.isFinite(v)&&v>=0&&v<=max
  const int=(v,max)=>Number.isInteger(v)&&num(v,max)
  const list=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(x=>num(x,maxLevel))
@@ -1892,8 +1903,11 @@ const talks=[
  [()=>heard(0,9),'Why did you not help him?','“He was not alone,” says the ferryman. “That was all I could do.”'],
  [()=>heard(0,10),'Why do you never talk to my father?','“What should I say to him?” he asks. He really wants to know.'],
  [()=>heard(0,10),'Who are you?','“Ask me again when the gate is open,” he says.'],
- [()=>g.seen.down>3,'Did you know that there is only stone?','He rows for a while. “I hoped that it would be different this time,” he says.']
+ [()=>g.seen.down>3,'Did you know that there is only stone?','He rows for a while. “I hoped that it would be different this time,” he says.'],
+ [()=>g.life>=2,'Is this what rebirth feels like?','The ferryman rests his oar across his knees. “Rebirth? Is that what you call it? Tell me, have you ever been born twice?”']
 ]
+// Stable dialogue IDs. Append new questions without changing the ending priority.
+const gateQuestion=16,rebirthQuestion=17
 // The same night in a few words. Every picture of the flood lists how it ended in the lives before.
 const floodEnds=['the river took Sparrow','the river took Sparrow','you carried Sparrow across','you held up the bridge','you stopped the flood','you breathed the flood in','the river lay down','your Soul Twin saved everyone']
 // The last line of a life. Sparrow is 33 years younger than you.
@@ -3390,6 +3404,10 @@ scenes.down=()=>{
 let behind=false
 function tell(id,{over='',title,text,rows=[],note='',button='Continue',then=()=>{},waits=false}){
  $('news').hidden=true
+ if(g.playerName){
+  if(id==='back')text=text.replace('Back so soon?',()=> 'Back so soon, '+g.playerName+'?')
+  if(id==='brace')text=text.replace('Is it heavy?',()=> 'Is it heavy, '+g.playerName+'?')
+ }
  ask(title,text,then,button,'',id)
  behind=!waits
  if(over)$('title').insertAdjacentHTML('afterbegin','<small>'+over+'</small>')
@@ -3607,7 +3625,7 @@ const rankScenes=[[32,'final','end'],[36,'shore','prints'],[37,'beyond','shoe'],
 let visiting=false
 // Things that happen for the first time in this game. A rebirth brings none of them back.
 function firstTimes(){
- if(g.life===1&&g.seconds<1&&!g.seen.dawn){g.seen.dawn=1;hear(0,0);return tell('dawn',{...stories.dawn(),then:()=>startTour(true)})}
+ if(g.life===1&&g.seconds<1&&!g.seen.dawn){g.seen.dawn=1;hear(0,0);return editName(true)}
  // A river that was lost again has no scene, only a card.
  const today=g.tale.filter(([,k,how])=>!heard(k,how)),river=rivers().map(e=>e[3]).find(how=>how!==1&&!heard(3,how))
  if(river!=null){hear(3,river);return tell(riverScenes[river],stories[riverScenes[river]]())}
@@ -3808,7 +3826,7 @@ function slip(){
 }
 const answerOf=i=>'<b>“'+talks[i][1]+'”</b> '+talks[i][2]
 // He offers three questions at a time. What you have just lived through comes first, and the order never changes within a life.
-const questions=()=>g.life<2||g.seen.talk?[]:talks.map((t,i)=>i).filter(i=>!((g.seen.asks||0)>>i&1)&&talks[i][0]()).sort((a,b)=>(b===talks.length-1)-(a===talks.length-1)||(b>8)-(a>8)||a-b).slice(0,3)
+const questions=()=>g.life<2||g.seen.talk?[]:talks.map((t,i)=>i).filter(i=>!((g.seen.asks||0)>>i&1)&&talks[i][0]()).sort((a,b)=>(b===gateQuestion)-(a===gateQuestion)||(g.life===2&&b===rebirthQuestion)-(g.life===2&&a===rebirthQuestion)||(b>8)-(a>8)||a-b).slice(0,3)
 // 30m, 1h or 2h 30m.
 const hoursText=h=>[h>=1&&Math.floor(h)+'h',h%1&&Math.round(h%1*60)+'m'].filter(Boolean).join(' ')
 const pace=({rate,hours})=>Math.round(rate*100)+'% speed, up to '+hoursText(hours)
@@ -3828,7 +3846,7 @@ function previousLife(){
 }
 function settings(){
  const prev=previousLife()
- return '<h3>Settings</h3><p>Saved in this browser.</p><button data-backup>Save &amp; load</button><button data-help>How to play</button><button data-tour>Replay tutorial</button><p>'+line('Time played',clock(g.seconds))+line('Lives',g.life)+((known(26)||g.high)?line('Highest rank',ranks[g.high]):'')+line('Oldest age',Math.floor(g.oldest))+line('Known jobs',jobIds.filter(known).length)+line('Known skills',ids.filter(i=>!isJob(i)&&known(i)).length)+'</p>'+trainingNote()+historyRows()+'<details class="history"><summary>What’s new</summary>'+changes.map(([v,list=[]])=>'<h3>'+v+'</h3>'+(list.length?'<ul>'+list.map(t=>'<li>'+t+'</li>').join('')+'</ul>':'')).join('')+'</details>'+(prev?'<button data-restore>Restore backup (Life '+prev.life+', Age '+Math.floor(prev.age)+')</button>':'')+(g.legacy?'<p>Converted from 0.8. Equivalent records are merged, old Soul points split evenly and the shop uses the new catalogue. Your earlier local save is untouched.</p>':'')+'<label class="line">Number format<select data-notation>'+Object.entries(notations).map(([k,v])=>'<option value="'+k+'" '+(k===notation?'selected':'')+'>'+v+' ('+big(45.6e12,k)+')</option>').join('')+'</select></label>'+['large','still','free','moving'].map((x,i)=>'<label class="line">'+['Larger text','Hide moving level bars','Scroll desktop sidebar','Animated story scenes'][i]+'<input data-pref="'+x+'" type="checkbox" '+(document.body.classList.contains(x)?'checked':'')+'></label>').join('')+(invalid?'':'<div class="restart"><button data-startover>Start over</button><small>A completely new game from age 14.</small></div>')
+ return '<h3>Settings</h3><p>Saved in this browser.</p><button data-rename>Change name</button><button data-backup>Save &amp; load</button><button data-help>How to play</button><button data-tour>Replay tutorial</button><p>'+line('Time played',clock(g.seconds))+line('Lives',g.life)+((known(26)||g.high)?line('Highest rank',ranks[g.high]):'')+line('Oldest age',Math.floor(g.oldest))+line('Known jobs',jobIds.filter(known).length)+line('Known skills',ids.filter(i=>!isJob(i)&&known(i)).length)+'</p>'+trainingNote()+historyRows()+'<details class="history"><summary>What’s new</summary>'+changes.map(([v,list=[]])=>'<h3>'+v+'</h3>'+(list.length?'<ul>'+list.map(t=>'<li>'+t+'</li>').join('')+'</ul>':'')).join('')+'</details>'+(prev?'<button data-restore>Restore backup (Life '+prev.life+', Age '+Math.floor(prev.age)+')</button>':'')+(g.legacy?'<p>Converted from 0.8. Equivalent records are merged, old Soul points split evenly and the shop uses the new catalogue. Your earlier local save is untouched.</p>':'')+'<label class="line">Number format<select data-notation>'+Object.entries(notations).map(([k,v])=>'<option value="'+k+'" '+(k===notation?'selected':'')+'>'+v+' ('+big(45.6e12,k)+')</option>').join('')+'</select></label>'+['large','still','free','moving'].map((x,i)=>'<label class="line">'+['Larger text','Hide moving level bars','Scroll desktop sidebar','Animated story scenes'][i]+'<input data-pref="'+x+'" type="checkbox" '+(document.body.classList.contains(x)?'checked':'')+'></label>').join('')+(invalid?'':'<div class="restart"><button data-startover>Start over</button><small>A completely new game from age 14.</small></div>')
 }
 // The places of the Soul Twin: one for a job or a skill, from Nascent Soul · Middle on one for each, from Soul Formation · Late on a second one for skills, and from Body Integration · Late on a second one for jobs.
 function twinPlaces(){
@@ -4176,6 +4194,9 @@ function patchTaskRows(s){
  }
 }
 function renderSidebar(s,dead){
+ const label=$('characterName')
+ if(label.textContent!==g.playerName)label.textContent=g.playerName
+ label.hidden=!g.playerName
  showDate()
  const spanText='Lifespan '+fmt(Math.floor(limit()))+' years'
  if(previousSpan!==spanText){$('span').textContent=spanText;previousSpan=spanText}
@@ -4284,7 +4305,41 @@ function liveFrame(now){
  requestAnimationFrame(liveFrame)
 }
 function refresh(){render();persist()}
+function editName(first){
+ const input=$('nameInput'),modal=$('modal'),ok=$('ok')
+ function apply(){
+  g.playerName=characterText(input.value).trim()
+  $('nameEditor').hidden=true
+  if(first)startTour(true)
+ }
+ if(first){
+  const scene=stories.dawn()
+  tell('dawn',{...scene,text:scene.text.split(' “Learn the river')[0]+' He pauses. “What is your name, boy?”',button:'Begin your journey',then:apply})
+  $('close').hidden=false
+  $('close').textContent='Skip'
+  $('close').onclick=()=>{input.value='';ok.onclick()}
+  modal.oncancel=e=>{e.preventDefault();$('close').click()}
+ }else ask('Change name','Choose a name for your character. Up to 20 characters.',apply,'Save name')
+ $('nameEditor').hidden=false
+ input.value=g.playerName
+ input.oninput=e=>{
+  if(e?.isComposing)return
+  const value=characterText(input.value)
+  if(value!==input.value)input.value=value
+  ok.disabled=!value.trim()
+ }
+ input.oncompositionend=()=>input.oninput()
+ input.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();ok.click()}
+ }
+ input.oninput()
+ if(!first){input.focus();input.select()}
+ modal.scrollTop=0
+}
 function ask(title,msg,action,yes='Confirm',no='Cancel',side=''){
+ $('nameEditor').hidden=true
+ $('modal').oncancel=null
+ $('ok').disabled=false
  $('modal').className=side?'path-'+side:''
  $('scene').innerHTML=!side?'':typeof scenes[side]==='function'?scenes[side]():scenes[side]
  behind=false
@@ -4371,6 +4426,7 @@ $('panel').onclick=e=>{
  if(d.reset&&canReset(d.reset))return farewell(d.reset)
  if(d.backup!=null)return $('backup').click()
  if(d.startover!=null)return startOver()
+ if(d.rename!=null)return editName(false)
  if(d.tour!=null)return startTour(false)
  if(d.help!=null)return ask('Your first life','Jobs and skills train together. Tap a name to focus on one job and one skill independently. Follow the green requirements under each group. Save copper to unlock homes and items in the Shop. Dao Heart multiplies all XP. Training goes on behind story scenes and pauses behind any other dialog. '+(trainingTier().rate?'While you are away you train at '+trainingTier().rate*100+'% speed.':'While the tab is hidden or the game is closed, time stands still.'),()=>{},'Got it')
  refresh()
